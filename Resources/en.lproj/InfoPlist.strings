@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "Wisp";
+"NSScreenCaptureUsageDescription" = "Capture screen content only when you use screenshots, window previews or recording. Files stay on this Mac.";
+"NSMicrophoneUsageDescription" = "Record microphone audio only when you enable it for a screen recording.";

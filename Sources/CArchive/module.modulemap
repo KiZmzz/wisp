@@ -1,0 +1,5 @@
+module CArchive [system] {
+    header "archive_bridge.h"
+    link "archive"
+    export *
+}

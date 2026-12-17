@@ -1,0 +1,37 @@
+# SwiftPM / Xcode build output
+.build/
+build/
+.swiftpm/
+DerivedData/
+
+# Local acceptance output, screenshots, crash and benchmark logs
+Captures/
+*.ips
+*.crash
+*.log
+
+# Signing identity cache (created by build-app.sh)
+signing-identity.txt
+
+# Credentials and provisioning material
+.env
+.env.*
+*.pem
+*.p12
+*.key
+*.mobileprovision
+*.provisionprofile
+
+# Local agent state, not source
+.workbuddy-ai/
+.workbuddy/
+.cursor/
+*.xcuserstate
+xcuserdata/
+
+# Large reverse-engineering evidence; kept locally, not in source history
+docs/research/evidence/
+
+# macOS metadata
+.DS_Store
+._*

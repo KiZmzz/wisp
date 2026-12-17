@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "Wisp";
+"NSScreenCaptureUsageDescription" = "仅在你使用截图、窗口预览或录屏时捕获屏幕内容，文件保存在本机。";
+"NSMicrophoneUsageDescription" = "仅在你开启录屏麦克风选项时录制声音。";
