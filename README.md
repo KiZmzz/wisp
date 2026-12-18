@@ -26,28 +26,45 @@
 
 ## 九大功能
 
+以下截图来自 Wisp 原生界面的离屏渲染，使用示例数据。点击图片可查看原图。上方概览展示全部模块开启的状态。
+
 ### 打开应用，整理窗口
 
 **经典启动台 · ⌃⌥ Space**
 
 忘了应用的英文名？试试输入中文名、拼音或首字母。拖动图标调整顺序，停在另一个图标上创建文件夹。很少用的应用可以先隐藏，随时从「应用管理」找回来。
 
+<p align="center">
+  <a href="docs/assets/launcher.png"><img src="docs/assets/launcher.png" width="800" alt="将应用整理到「常用工具」文件夹后浏览启动台"></a>
+  <br><sub>将应用整理到「常用工具」文件夹后浏览启动台</sub>
+</p>
+
 **窗口切换 · ⌃⌥ Tab**
 
 按最近使用顺序浏览窗口，输入标题关键词，或只看同一个应用的窗口。按 Shift + Tab 后退，松开修饰键确认。常用的一组窗口可以交给工作台安排位置，专注模式则能暂时隐藏其他应用。
 
 <p align="center">
-  <img src="docs/assets/switcher.png" width="820" alt="窗口切换面板，使用示例窗口展示应用分组和键盘选择">
-  <br><sub>窗口切换 · 使用示例窗口渲染。上方概览展示全部模块开启的状态。</sub>
+  <a href="docs/assets/switcher.png"><img src="docs/assets/switcher.png" width="800" alt="搜索 Wisp 后选中访达窗口，列表使用示例窗口"></a>
+  <br><sub>搜索 Wisp 后选中访达窗口，列表使用示例窗口</sub>
 </p>
 
 **窗口布局 · ⌃⌥ ← / →**
 
 把浏览器放左边、笔记放右边，也可以把窗口拖到屏幕边缘或角落，看到分区预览再松手。经常误触？改成按住 Option 才吸附。还可以为恢复窗口原位置设置快捷键。
 
+<p align="center">
+  <a href="docs/assets/layout.png"><img src="docs/assets/layout.png" width="800" alt="在窗口布局中选择左右分屏、四角或三分区"></a>
+  <br><sub>在窗口布局中选择左右分屏、四角或三分区</sub>
+</p>
+
 **应用栏 · 默认关闭**
 
 沿用系统 Dock 的固定应用、文件夹和间隔条，或单独整理一套排列。悬停查看窗口，把文件拖到应用图标上打开。文件夹堆栈支持网格和列表，拖入文件默认会移动原件，按住 Option 可改为复制。
+
+<p align="center">
+  <a href="docs/assets/dock.png"><img src="docs/assets/dock.png" width="800" alt="在应用栏设置中预览固定应用、图标大小和停靠位置"></a>
+  <br><sub>在应用栏设置中预览固定应用、图标大小和停靠位置</sub>
+</p>
 
 ### 截图、取字与录屏
 
@@ -55,9 +72,19 @@
 
 框选区域或点选窗口，用方向键微调范围。截长网页时先滚动拼接，再添加箭头、文字或遮挡。也可以从图片里提取文字、识别二维码、调用系统翻译，或用屏幕取色工具读取颜色。
 
+<p align="center">
+  <a href="docs/assets/capture.png"><img src="docs/assets/capture.png" width="800" alt="在截图编辑器中用红色箭头标出「常用工具」文件夹"></a>
+  <br><sub>在截图编辑器中用红色箭头标出「常用工具」文件夹</sub>
+</p>
+
 **屏幕录制 · ⌃⌥ 5**
 
 录教程时只选一个窗口，按需开启系统声音和麦克风，输出 MP4。演示几步操作可以选无声 GIF。录制中可暂停、继续，再按一次快捷键停止并预览。
+
+<p align="center">
+  <a href="docs/assets/recorder.png"><img src="docs/assets/recorder.png" width="800" alt="在示例画面上框选录制区域，开始前检查 MP4 格式和倒计时"></a>
+  <br><sub>在示例画面上框选录制区域，开始前检查 MP4 格式和倒计时</sub>
+</p>
 
 ### 在应用之间传文件，调整鼠标手感
 
@@ -65,13 +92,28 @@
 
 把散落在不同文件夹里的附件拖到暂存架，切到邮件窗口后一起拖出。默认只记录路径，移动或删除原件会让引用失效。需要保留独立副本时，选择「拷贝到暂存架」。
 
+<p align="center">
+  <a href="docs/assets/shelf.png"><img src="docs/assets/shelf.png" width="340" alt="暂存架已收集图片、Markdown 文档和 ZIP 压缩包"></a>
+  <br><sub>暂存架已收集图片、Markdown 文档和 ZIP 压缩包</sub>
+</p>
+
 **右键与文件 · 需启用 Finder 扩展**
 
 在访达中右键按模板新建文件、复制路径或打开终端。可以把文件压缩成 ZIP，也可以先预览压缩包内容再解压。
 
+<p align="center">
+  <a href="docs/assets/files.png"><img src="docs/assets/files.png" width="800" alt="解压前查看 Wisp.zip 中的两个文件及其大小"></a>
+  <br><sub>解压前查看 Wisp.zip 中的两个文件及其大小</sub>
+</p>
+
 **鼠标与滚动 · 默认关闭**
 
 单独调整物理鼠标的滚轮方向、速度和平滑程度，保留触控板的连续滚动手感。按住 Shift 横向滚动，按住 Option 临时跳过平滑，也可以排除特定应用。
+
+<p align="center">
+  <a href="docs/assets/mouse.png"><img src="docs/assets/mouse.png" width="800" alt="在鼠标设置中把滚动速度调到 1.40 倍，查看缓动时长"></a>
+  <br><sub>在鼠标设置中把滚动速度调到 1.40 倍，查看缓动时长</sub>
+</p>
 
 ⌃ 代表 Control，⌥ 代表 Option。在「快捷键」中可重新录制组合键，也能为窗口搜索、屏幕取色和专注模式单独绑定按键。
 

@@ -13,28 +13,45 @@ With five browser windows open, switching to the browser only gets you halfway t
 
 ## Nine tools
 
+These screenshots show native Wisp views rendered offscreen in Simplified Chinese with sample data. Click an image for the full-size view.
+
 ### Launch apps and arrange windows
 
 **Launchpad · ⌃⌥ Space**
 
 Search by name, pinyin or initials. Drag icons to reorder them or hold one over another to create a folder. Hide rarely used apps and bring them back from app management.
 
+<p align="center">
+  <a href="docs/assets/launcher.png"><img src="docs/assets/launcher.png" width="800" alt="Browse the grid with a folder for frequently used utilities"></a>
+  <br><sub>Browse the grid with a folder for frequently used utilities</sub>
+</p>
+
 **Window switcher · ⌃⌥ Tab**
 
 Browse recent windows, type part of a title or filter by app. Shift + Tab steps back. Release the modifiers to switch. Use a workbench to arrange a group of windows or Focus mode to temporarily hide other apps.
 
 <p align="center">
-  <img src="docs/assets/switcher.png" width="820" alt="Window switcher showing sample windows grouped by app">
-  <br><sub>Window switcher rendered with sample windows.</sub>
+  <a href="docs/assets/switcher.png"><img src="docs/assets/switcher.png" width="800" alt="Search for Wisp and select Finder among sample windows"></a>
+  <br><sub>Search for Wisp and select Finder among sample windows</sub>
 </p>
 
 **Window layout · ⌃⌥ ← / →**
 
 Place a browser beside your notes or drag a window to an edge or corner to preview a layout. Require Option to snap if you often trigger it by accident. Assign a shortcut to restore the previous position.
 
+<p align="center">
+  <a href="docs/assets/layout.png"><img src="docs/assets/layout.png" width="800" alt="Choose halves, quarters or thirds in layout settings"></a>
+  <br><sub>Choose halves, quarters or thirds in layout settings</sub>
+</p>
+
 **Dock · Off by default**
 
 Follow pinned apps, folders and spacers from the system Dock or keep a separate arrangement. Hover to preview windows and drop a file on an app to open it. Folder stacks offer grid and list views. Dropping files into a stack moves them by default. Hold Option to copy.
+
+<p align="center">
+  <a href="docs/assets/dock.png"><img src="docs/assets/dock.png" width="800" alt="Preview pinned apps, icon size and placement in Dock settings"></a>
+  <br><sub>Preview pinned apps, icon size and placement in Dock settings</sub>
+</p>
 
 ### Capture, read and record
 
@@ -42,9 +59,19 @@ Follow pinned apps, folders and spacers from the system Dock or keep a separate 
 
 Select a window or draw a region and fine-tune it with the arrow keys. Stitch a scrolling page before adding arrows, text or masks. Extract text, read QR codes, translate with macOS or sample a color from the screen.
 
+<p align="center">
+  <a href="docs/assets/capture.png"><img src="docs/assets/capture.png" width="800" alt="Point out the utilities folder with an arrow in the screenshot editor"></a>
+  <br><sub>Point out the utilities folder with an arrow in the screenshot editor</sub>
+</p>
+
 **Screen recording · ⌃⌥ 5**
 
 Record a region, window or display. Choose MP4 for tutorials with optional system audio and microphone narration, or a silent GIF for a short demo. Pause and resume as needed, then press the shortcut again to stop and preview.
+
+<p align="center">
+  <a href="docs/assets/recorder.png"><img src="docs/assets/recorder.png" width="800" alt="Select a region on a sample screen and check the MP4 format and countdown before recording"></a>
+  <br><sub>Select a region on a sample screen and check the MP4 format and countdown before recording</sub>
+</p>
 
 ### Move files and tune scrolling
 
@@ -52,13 +79,28 @@ Record a region, window or display. Choose MP4 for tutorials with optional syste
 
 Gather attachments from several folders, switch to your email draft and drag them out together. Moving or deleting originals breaks references. Choose the copy option to keep independent files.
 
+<p align="center">
+  <a href="docs/assets/shelf.png"><img src="docs/assets/shelf.png" width="340" alt="Collect an image, a Markdown document and a ZIP archive on the shelf"></a>
+  <br><sub>Collect an image, a Markdown document and a ZIP archive on the shelf</sub>
+</p>
+
 **Finder actions · Requires the Finder extension**
 
 Right-click to create a file from a template, copy a path or open Terminal. Compress files into a ZIP or preview an archive before extracting it.
 
+<p align="center">
+  <a href="docs/assets/files.png"><img src="docs/assets/files.png" width="800" alt="Inspect both files and their sizes before extracting Wisp.zip"></a>
+  <br><sub>Inspect both files and their sizes before extracting Wisp.zip</sub>
+</p>
+
 **Mouse and scrolling · Off by default**
 
 Adjust direction, speed and smoothing for a physical mouse wheel while keeping continuous trackpad scrolling intact. Hold Shift to scroll horizontally or Option to bypass smoothing. Exclude individual apps as needed.
+
+<p align="center">
+  <a href="docs/assets/mouse.png"><img src="docs/assets/mouse.png" width="800" alt="Set wheel speed to 1.40× and review smoothing duration in mouse settings"></a>
+  <br><sub>Set wheel speed to 1.40× and review smoothing duration in mouse settings</sub>
+</p>
 
 ⌃ means Control and ⌥ means Option. Customize bindings in **Shortcuts** or assign keys for window search, the color picker and Focus mode.
 
