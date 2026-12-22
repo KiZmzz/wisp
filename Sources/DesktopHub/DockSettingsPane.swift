@@ -65,7 +65,7 @@ struct DockSettingsView: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.secondary)
                             .help(state.text("通透", "Clear"))
-                        Slider(value: Binding(
+                        SettingsSliderEdit(value: Binding(
                             get: { state.preferences.dockGlassFrost },
                             set: { next in
                                 state.update {
@@ -73,16 +73,19 @@ struct DockSettingsView: View {
                                     $0.liquidGlassStyle = next >= 0.65 ? .frosted : .clear
                                 }
                             }
-                        ), in: 0...1)
-                        .frame(width: 148)
-                        Image(systemName: "rectangle.fill.on.rectangle.fill")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .help(state.text("磨砂", "Tinted"))
-                        Text(String(format: "%.0f%%", state.preferences.dockGlassFrost * 100))
-                            .font(.system(size: 11.5).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .frame(width: 34, alignment: .trailing)
+                        )) { frost, editingChanged in
+                            Slider(value: frost, in: 0...1, onEditingChanged: editingChanged)
+                                .accessibilityLabel(state.text("液态玻璃", "Liquid Glass"))
+                            .frame(width: 148)
+                            Image(systemName: "rectangle.fill.on.rectangle.fill")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .help(state.text("磨砂", "Tinted"))
+                            Text(String(format: "%.0f%%", frost.wrappedValue * 100))
+                                .font(.system(size: 11.5).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 34, alignment: .trailing)
+                        }
                         Button(state.text("跟随系统", "System")) {
                             let sysTint = max(0, min(1, LiquidGlassAppearance.readSystemGlassTintAmount()))
                             let mapped = sysTint <= 0.01 ? 0.20 : max(0.65, min(1.0, sysTint))

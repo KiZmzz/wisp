@@ -102,6 +102,17 @@ public struct HubPreferences: Codable, Equatable, Sendable {
     /// Existing DesktopHub / Wisp preference files that predate this field decode as `true`
     /// so upgrading users are never forced through onboarding again.
     public var onboardingCompleted = false
+    /// Whether Wisp performs at most one silent background update check per day once
+    /// first-run onboarding is complete and an official update channel is published.
+    public var autoCheckUpdates = true
+    /// Timestamp of the last completed (successful) update check (persisted for Settings display).
+    public var lastUpdateCheckAt: Date?
+    /// Timestamp of the last automatic background update check attempt (including failed/timed-out
+    /// attempts) so automatic checks strictly honor the once-per-day frequency cap.
+    public var lastAutoUpdateAttemptAt: Date?
+    /// Build version string (`CFBundleVersion`) the user explicitly chose to skip during
+    /// background reminders. Manual checks still surface the latest available release.
+    public var skippedUpdateVersion: String?
     public var liquidGlassStyle: LiquidGlassStyle = .system
     /// Continuous Dock Liquid Glass balance from `0.0` (ultra-clear) to `1.0` (frosted).
     public var dockGlassFrost = 0.20
@@ -265,7 +276,7 @@ public struct HubPreferences: Codable, Equatable, Sendable {
     /// Show a Trash icon at the end of the app bar, so files can be dragged to it.
     public var dockShowsTrash = true
     /// Minimized windows stay reachable in their own group at the end of the bar.
-    public var dockShowsMinimized = true
+    public var dockShowsMinimized = false
     /// A shelf normally stores references; this copies items into the shelf
     /// folder instead so they survive the original being moved.
     public var shelfCopiesFiles = false
@@ -328,6 +339,7 @@ public struct HubPreferences: Codable, Equatable, Sendable {
         case dockCornerScale, dockOpacity, dockBorderWidth, dockReflections, dockLocked, dockIndicator
         case dockStackDefaults, dockStackOptions, dockStackSeen, dockShowsStackCount
         case dockPreviewOnHover, dockPreviewDelay, dockPreviewMinWindows, dockLaunchFeedback
+        case autoCheckUpdates, lastUpdateCheckAt, lastAutoUpdateAttemptAt, skippedUpdateVersion
     }
 
     /// Decoded field by field so a preference file written by an earlier build
@@ -433,12 +445,16 @@ public struct HubPreferences: Codable, Equatable, Sendable {
         // `dockStacks` was already folded into `dockItems` above; assigning here would
         // overwrite the migrated list with just its stack paths.
         dockShowsTrash = value(.dockShowsTrash, true)
-        dockShowsMinimized = value(.dockShowsMinimized, true)
+        dockShowsMinimized = value(.dockShowsMinimized, false)
         shelfCopiesFiles = value(.shelfCopiesFiles, false)
         launcherRecents = value(.launcherRecents, true)
         launcher = value(.launcher, LauncherOptions())
         hiddenApps = value(.hiddenApps, [])
         launcherCoversSystemUI = value(.launcherCoversSystemUI, true)
+        autoCheckUpdates = value(.autoCheckUpdates, true)
+        lastUpdateCheckAt = value(.lastUpdateCheckAt, Optional<Date>.none)
+        lastAutoUpdateAttemptAt = value(.lastAutoUpdateAttemptAt, Optional<Date>.none)
+        skippedUpdateVersion = value(.skippedUpdateVersion, Optional<String>.none)
     }
 
     /// Written by hand so the file keeps the `pinnedApps` / `dockStacks` projections as
@@ -529,6 +545,10 @@ public struct HubPreferences: Codable, Equatable, Sendable {
         try container.encode(launcher, forKey: .launcher)
         try container.encode(hiddenApps, forKey: .hiddenApps)
         try container.encode(launcherCoversSystemUI, forKey: .launcherCoversSystemUI)
+        try container.encode(autoCheckUpdates, forKey: .autoCheckUpdates)
+        try container.encodeIfPresent(lastUpdateCheckAt, forKey: .lastUpdateCheckAt)
+        try container.encodeIfPresent(lastAutoUpdateAttemptAt, forKey: .lastAutoUpdateAttemptAt)
+        try container.encodeIfPresent(skippedUpdateVersion, forKey: .skippedUpdateVersion)
     }
 }
 

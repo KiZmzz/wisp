@@ -109,13 +109,35 @@ private final class TitlebarTargetStore: @unchecked Sendable {
                 let destination = nextHistory.toggle(id: target.id, current: current, target: quartz)
                 var position = destination.origin, size = destination.size
                 guard let pos = AXValueCreate(.cgPoint, &position), let dim = AXValueCreate(.cgSize, &size), store.isCurrent(token) else { return }
-                let sized = AXUIElementSetAttributeValue(target.element, kAXSizeAttribute as CFString, dim)
-                let moved = AXUIElementSetAttributeValue(target.element, kAXPositionAttribute as CFString, pos)
-                if sized == .success && moved == .success { history.value = nextHistory }
-                Logger(subsystem: "dev.local.DesktopHub", category: "TitlebarZoom").info("Applied titlebar zoom pid=\(target.pid) success=\(sized == .success && moved == .success)")
-                if sized != .success || moved != .success {
-                    Logger(subsystem: "dev.local.DesktopHub", category: "TitlebarZoom").info("Window rejected size or position pid=\(target.pid)")
+                // AppKit may animate AXSize and AXPosition independently. A second
+                // write can cancel the first even when both setters return success.
+                // Scope the change to this application and this two-attribute edit.
+                let app = AXUIElementCreateApplication(target.pid)
+                AXUIElementSetMessagingTimeout(app, 0.08)
+                let key = "AXEnhancedUserInterface"
+                let enhanced = axValue(app, key) as? Bool == true
+                if enhanced {
+                    AXUIElementSetAttributeValue(app, key as CFString, kCFBooleanFalse)
                 }
+                defer {
+                    // Some apps report an AX error despite applying the change.
+                    if enhanced, axValue(app, key) as? Bool == false {
+                        AXUIElementSetAttributeValue(app, key as CFString, kCFBooleanTrue)
+                    }
+                }
+                guard store.isCurrent(token) else { return }
+                // Free space before growing. Shrink before restoring an inset origin.
+                let shrinking = destination.width <= current.width && destination.height <= current.height
+                if shrinking {
+                    AXUIElementSetAttributeValue(target.element, kAXSizeAttribute as CFString, dim)
+                }
+                AXUIElementSetAttributeValue(target.element, kAXPositionAttribute as CFString, pos)
+                if !shrinking {
+                    AXUIElementSetAttributeValue(target.element, kAXSizeAttribute as CFString, dim)
+                }
+                let applied = axFrame(target.element).map { WindowWorkArea.approximatelyEqual($0, destination) } ?? false
+                if applied { history.value = nextHistory }
+                Logger(subsystem: "dev.local.DesktopHub", category: "TitlebarZoom").info("Applied titlebar zoom pid=\(target.pid) verified=\(applied)")
             }
             return nil
         }
@@ -130,7 +152,7 @@ private final class TitlebarTargetStore: @unchecked Sendable {
                   let frame = CGRect(dictionaryRepresentation: bounds) else { return false }
             return frame.width > 100 && frame.height > 80 && frame.contains(point)
         }), let bounds = item[kCGWindowBounds as String] as? NSDictionary,
-              let frame = CGRect(dictionaryRepresentation: bounds), point.y <= frame.minY + 32,
+              let frame = CGRect(dictionaryRepresentation: bounds), point.y <= frame.minY + WindowWorkArea.titlebarHeight,
               let pid = item[kCGWindowOwnerPID as String] as? pid_t,
               let app = NSRunningApplication(processIdentifier: pid), !excluded.contains(app.bundleIdentifier ?? "") else { return nil }
         let system = AXUIElementCreateSystemWide()
@@ -149,6 +171,17 @@ private final class TitlebarTargetStore: @unchecked Sendable {
               AXUIElementIsAttributeSettable(window, kAXSizeAttribute as CFString, &settable) == .success, settable.boolValue,
               let actual = axFrame(window) else { return nil }
         let title = axValue(window, kAXTitleUIElementAttribute)
+        // Only treat a group as chrome if it is empty, has no action and
+        // belongs directly to a native toolbar. Never consume custom tabs.
+        var hitRole = role
+        if role == "AXGroup", axValue(hit, kAXSubroleAttribute) as? String == "AXEmptyGroup",
+           let parent = axValue(hit, kAXParentAttribute), CFGetTypeID(parent) == AXUIElementGetTypeID(),
+           axValue(parent as! AXUIElement, kAXRoleAttribute) as? String == "AXToolbar" {
+            var actions: CFArray?
+            if AXUIElementCopyActionNames(hit, &actions) == .success, let actions, CFArrayGetCount(actions) == 0 {
+                hitRole = "AXToolbar"
+            }
+        }
         var isTitle = title.map { CFEqual($0, hit) } ?? false
         if !isTitle, role == "AXStaticText" {
             // Some AppKit title bars expose their title as static text without
@@ -169,7 +202,7 @@ private final class TitlebarTargetStore: @unchecked Sendable {
             isTitle = !windowTitle.isEmpty && text == windowTitle && titleChrome
         }
         Logger(subsystem: "dev.local.DesktopHub", category: "TitlebarZoom").debug("Title hit role=\(role, privacy: .public) titleElement=\(isTitle)")
-        guard WindowWorkArea.isTitlebar(point: point, window: actual, role: role, isTitleElement: isTitle) else { return nil }
+        guard WindowWorkArea.isTitlebar(point: point, window: actual, role: hitRole, isTitleElement: isTitle) else { return nil }
         return TitlebarTarget(element: window, pid: pid, id: "\(pid):\(CFHash(window))", point: point, time: time)
     }
 }

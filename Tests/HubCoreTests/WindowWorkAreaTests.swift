@@ -45,4 +45,24 @@ final class WindowWorkAreaTests: XCTestCase {
         XCTAssertFalse(decoded.snapOnDrag)
         XCTAssertTrue(decoded.titlebarDoubleClickZoom)
     }
+
+    func testUnifiedToolbarLowerStripAndInteractiveControls() {
+        let frame = CGRect(x: -1900, y: 50, width: 900, height: 600)
+        let point = CGPoint(x: -1500, y: 89)
+        for role in ["AXWindow", "AXToolbar", "AXTitleBar"] {
+            XCTAssertTrue(WindowWorkArea.isTitlebar(point: point, window: frame, role: role, isTitleElement: false))
+        }
+        for role in ["AXButton", "AXGroup", "AXTextField", "AXTabGroup", "AXWebArea"] {
+            XCTAssertFalse(WindowWorkArea.isTitlebar(point: point, window: frame, role: role, isTitleElement: false))
+        }
+        XCTAssertFalse(WindowWorkArea.isTitlebar(point: CGPoint(x: -1500, y: 96), window: frame, role: "AXWindow", isTitleElement: false))
+    }
+
+    func testSeparateMinimizedGroupIsOptIn() throws {
+        var prefs = HubPreferences()
+        XCTAssertFalse(prefs.dockShowsMinimized)
+        prefs.dockShowsMinimized = true
+        let saved = try JSONEncoder().encode(prefs)
+        XCTAssertTrue(try JSONDecoder().decode(HubPreferences.self, from: saved).dockShowsMinimized)
+    }
 }

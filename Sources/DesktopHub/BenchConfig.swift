@@ -38,7 +38,10 @@ enum BenchConfig {
     /// directory is the only way to do that honestly: copying the files back afterwards
     /// would still have modified them in between.
     static var dataDirectory: URL? {
-        flag("DESKTOPHUB_DATA_DIR").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
+        let raw = flag("DESKTOPHUB_DATA_DIR")
+            ?? (Bundle.main.infoDictionary?["WispIsolatedDataDirectory"] as? String)
+        guard let raw, !raw.isEmpty else { return nil }
+        return URL(fileURLWithPath: (raw as NSString).expandingTildeInPath, isDirectory: true)
     }
     /// Limits focus mode to the named bundles so an automated run never hides a real app.
     static var focusScope: Set<String>? {

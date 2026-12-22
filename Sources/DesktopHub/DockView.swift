@@ -47,12 +47,12 @@ struct DockSlot: Identifiable, Equatable {
     @Published private(set) var activeSceneID: UUID?
     @Published private(set) var entries: [DockEntry] = []
     @Published private(set) var stacks: [DockStack] = []
-    /// Minimized windows get their own group so they never become unreachable.
+    /// Optional separate group for minimized windows.
     @Published private(set) var minimized: [HubWindow] = []
     @Published private(set) var items: [DockItem] = []
     private var itemOrder: [String] = []
     @Published private(set) var showsTrash = true
-    @Published private(set) var showsMinimized = true
+    @Published private(set) var showsMinimized = false
     /// The size the bar actually draws at. `DockFit` lowers this below the user's setting
     /// when the bar would otherwise overflow its display, so nothing is ever clipped.
     @Published private(set) var iconSize = 44.0
@@ -470,6 +470,9 @@ struct DockView: View {
         ZStack {
             if case .app(let id) = slot.kind, let entry = model.entry(id) {
                 DockStablePreview(entry: entry, coordinator: coordinator, model: model)
+            } else if case .stack(let path) = slot.kind,
+                      let stack = model.stacks.first(where: { $0.path == path }) {
+                DockStackAnchor(stack: stack, coordinator: coordinator, model: model)
             }
             LensTile(
                 lens: lens,
@@ -908,12 +911,7 @@ private struct DockStackIcon: View {
     init(stack: DockStack, coordinator: HubCoordinator, model: DockModel) {
         self.stack = stack; self.coordinator = coordinator; self.model = model; self.state = coordinator.state
     }
-    @State private var items: [DockStackItem] = []
-    @State private var loading = false
     @State private var fileTargeted = false
-    @State private var query = ""
-    private var presented: Binding<Bool> { Binding(get: { model.stackID == stack.id }, set: { if !$0 && model.stackID == stack.id { model.stackID = nil } }) }
-    private var options: DockStackOptions { state.preferences.stackOptions(for: stack.path) }
     private var badge: Int? { model.stackCounts[stack.path] }
     var body: some View {
         Button { openStack() } label: {
@@ -947,7 +945,6 @@ private struct DockStackIcon: View {
             .onDrop(of: [.fileURL], isTargeted: $fileTargeted) { providers in
                 FileDrop.urls(from: providers) { urls in coordinator.move(urls, into: stack) }
             }
-            .popover(isPresented: presented, arrowEdge: model.vertical ? (coordinator.state.preferences.dockEdge == "left" ? .leading : .trailing) : .bottom) { panel }
             .contextMenu {
                 Button(model.english ? "Open in Finder" : "在访达中打开") { NSWorkspace.shared.open(stack.url) }
                 Button(model.english ? "Remove stack" : "移除堆栈") { coordinator.state.update { $0.dockStacks = DockStackReader.toggling(stack.path, in: $0.dockStacks) } }
@@ -955,12 +952,42 @@ private struct DockStackIcon: View {
     }
 
     private func openStack() {
-        loading = true; items = []; query = ""
         model.previewAppID = nil; model.stackID = stack.id
         // Opening is what clears the badge.
         model.markStackOpened(stack.path, state: coordinator.state)
     }
 
+}
+
+/// Keep the popover outside LensTile so magnification cannot move the open folder.
+private struct DockStackAnchor: View {
+    let stack: DockStack
+    let coordinator: HubCoordinator
+    @ObservedObject var model: DockModel
+    private var presented: Binding<Bool> {
+        Binding(get: { model.stackID == stack.id }, set: {
+            if !$0 && model.stackID == stack.id { model.stackID = nil }
+        })
+    }
+
+    var body: some View {
+        Color.clear.frame(width: model.iconSize, height: model.tileHeight)
+            .allowsHitTesting(false)
+            .popover(isPresented: presented, arrowEdge: model.vertical ? (coordinator.state.preferences.dockEdge == "left" ? .leading : .trailing) : .bottom) {
+                DockStackPanel(stack: stack, coordinator: coordinator, model: model, state: coordinator.state)
+            }
+    }
+}
+
+private struct DockStackPanel: View {
+    let stack: DockStack
+    let coordinator: HubCoordinator
+    @ObservedObject var model: DockModel
+    @ObservedObject var state: HubState
+    @State private var items: [DockStackItem] = []
+    @State private var loading = true
+    @State private var query = ""
+    private var options: DockStackOptions { state.preferences.stackOptions(for: stack.path) }
     private func update(_ body: @escaping (inout DockStackOptions) -> Void) {
         var value = options
         body(&value)
@@ -987,7 +1014,7 @@ private struct DockStackIcon: View {
         return min(ideal, min(860, max(420, screenMax)))
     }
 
-    private var panel: some View {
+    var body: some View {
         let isGrid = options.viewStyle == .grid
         let panelWidth: CGFloat = isGrid ? gridPanelWidth : 460
         return VStack(alignment: .leading, spacing: 10) {
@@ -1453,10 +1480,17 @@ private struct DockWindowPreview: View {
             } else if !loading && windows.isEmpty {
                 Text(state.text("此应用没有可用窗口。", "This app has no available windows.")).font(.callout).foregroundStyle(.secondary)
             } else if !windows.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) { ForEach(windows) { window in
-                        WindowCard(window: window, coordinator: coordinator, state: state, quickActions: true) { dismiss(); coordinator.windows.focus(window) }.frame(width: 210)
-                    } }
+                GeometryReader { viewport in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(windows) { window in
+                                WindowCard(window: window, coordinator: coordinator, state: state, quickActions: true) {
+                                    dismiss()
+                                    coordinator.windows.focus(window)
+                                }.frame(width: 210)
+                            }
+                        }.frame(minWidth: viewport.size.width, alignment: .center)
+                    }
                 }.frame(height: state.preferences.previews ? 206 : 100)
             }
             if !state.preferences.previews {

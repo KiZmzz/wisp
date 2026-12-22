@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import SwiftUI
 import AVFoundation
 @testable import DesktopHub
 @testable import HubCore
@@ -361,6 +362,122 @@ final class AnnotationTests: XCTestCase {
         let blurRep = try rendered(pixelate)
         XCTAssertNotEqual(pixelateRep.representation(using: .png, properties: [:]),
                           blurRep.representation(using: .png, properties: [:]))
+    }
+
+    @MainActor
+    private func overlayControl(_ id: String, in view: NSView) -> NSView? {
+        if view.accessibilityIdentifier() == id { return view }
+        for child in view.subviews {
+            if let result = overlayControl(id, in: child) { return result }
+        }
+        return nil
+    }
+
+    @MainActor
+    func testOverlayNoteAndFontSurviveToolChanges() throws {
+        _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = CaptureOverlaySession(screens: [], state: HubState(directory: folder), mode: .area)
+        session.chooseTool(.tag)
+        let host = NSHostingView(rootView: CapturePropertyPanel(session: session))
+        let rect = CGRect(origin: .zero, size: CaptureOverlayMetrics.property)
+        let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.contentView = host
+        panel.setFrame(rect.offsetBy(dx: -4000, dy: -4000), display: false)
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        host.frame = rect
+        host.layoutSubtreeIfNeeded()
+
+        let picker = try XCTUnwrap(overlayControl("capture.property.font", in: host) as? NSPopUpButton)
+        picker.selectItem(at: try XCTUnwrap(AnnotationFonts.names.firstIndex(of: "Menlo")))
+        XCTAssertTrue(picker.sendAction(picker.action, to: picker.target))
+        XCTAssertEqual(session.fontName, "Menlo")
+        let note = try XCTUnwrap(overlayControl("capture.property.note", in: host) as? NSTextField)
+        note.stringValue = "标注 A"
+        NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: note)
+        XCTAssertEqual(session.text, "标注 A")
+        session.chooseTool(.pen)
+        host.layoutSubtreeIfNeeded()
+        session.chooseTool(.tag)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual((overlayControl("capture.property.note", in: host) as? NSTextField)?.stringValue, "标注 A")
+        XCTAssertEqual(session.selectedFontName, "Menlo")
+    }
+
+    @MainActor
+    func testOverlayModeButtonsSelectOnMouseDown() throws {
+        _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let state = HubState(directory: folder)
+        let rect = CGRect(origin: .zero, size: CaptureOverlayMetrics.toolbar)
+        let session = CaptureOverlaySession(screens: [], state: state, mode: .area)
+        let controller = CaptureOverlayController(state: state)
+        let host = NSHostingView(rootView: CaptureToolbar(controller: controller, session: session))
+        let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.contentView = host
+        panel.setFrame(rect.offsetBy(dx: -4000, dy: -4000), display: false)
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        host.frame = rect
+        host.layoutSubtreeIfNeeded()
+
+        for tool in AnnotationTool.overlayTools {
+            let button = try XCTUnwrap(overlayControl("capture.tool.\(tool.rawValue)", in: host) as? NSButton)
+            let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                panel.sendEvent(event)
+                XCTAssertEqual(session.displayedTool, tool)
+            }
+        }
+    }
+
+    @MainActor
+    func testSwitchingToolsOnlyInvalidatesCanvasWhenSelectionChanges() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let screen = OverlayScreen.placeholder(frame: CGRect(x: 0, y: 0, width: 1399, height: 844),
+                                               scale: 2, primaryHeight: 844)
+        let session = CaptureOverlaySession(screens: [screen], state: HubState(directory: folder), mode: .area)
+        session.activeIndex = 0
+        session.selection = CGRect(x: 100, y: 200, width: 900, height: 420)
+        let initialSelection = session.selection
+        let mark = session.makeMark(tool: .pen, start: CGPoint(x: 110, y: 220), end: CGPoint(x: 180, y: 280),
+                                    points: [CGPoint(x: 130, y: 230)])
+        session.commit(mark)
+        session.select(mark)
+        let selected = session.annotationRevision
+        session.chooseTool(.rectangle)
+        XCTAssertNil(session.selectedMarkID)
+        XCTAssertNotEqual(session.annotationRevision, selected)
+        let unchanged = session.annotationRevision
+        for tool in AnnotationTool.overlayTools + AnnotationTool.overlayTools.reversed() {
+            session.chooseTool(tool)
+            XCTAssertEqual(session.propertyTool, tool)
+            XCTAssertEqual(session.annotationRevision, unchanged)
+            XCTAssertEqual(session.selection, initialSelection)
+        }
+        // Identical point count and endpoints can still describe different pixels.
+        var edited = mark
+        edited.points[0].y += 10
+        session.replace(edited, recordingHistory: true)
+        XCTAssertNotEqual(session.annotationRevision, unchanged)
+        let changed = session.annotationRevision
+        session.undo()
+        XCTAssertNotEqual(session.annotationRevision, changed)
+        XCTAssertEqual(session.marks.first?.points, mark.points)
+        session.redo()
+        XCTAssertEqual(session.marks.first?.points, edited.points)
     }
 
     @MainActor

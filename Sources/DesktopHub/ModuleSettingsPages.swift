@@ -710,7 +710,7 @@ struct MouseSettingsView: View {
             ) {
                 SettingsToggle(state.text("平滑滚动", "Smooth scrolling"), isOn: state.binding(\.smoothScroll))
                 SettingsToggle(state.text("反转鼠标滚轮方向", "Reverse mouse wheel direction"), isOn: state.binding(\.reverseScroll))
-                SettingsSlider(state.text("滚动速度", "Scroll speed"), value: state.binding(\.scrollSpeed), in: 0.25...3.0) {
+                SettingsSlider(state.text("滚动速度", "Scroll speed"), value: state.binding(\.scrollSpeed), in: 0.25...5.0) {
                     String(format: "%.2f×", $0)
                 }
                 SettingsSlider(state.text("缓动时长", "Smoothing duration"), value: state.binding(\.scrollDuration), in: 0.05...0.40) {

@@ -14,8 +14,10 @@ public enum WindowWorkArea {
         return result.width >= 200 && result.height >= 160 ? result : visible
     }
 
+    // Unified toolbars can expose their blank lower strip as AXWindow.
+    public static let titlebarHeight: CGFloat = 44
     public static func isTitlebar(point: CGPoint, window: CGRect, role: String, isTitleElement: Bool) -> Bool {
-        guard window.contains(point), point.y <= window.minY + 32 else { return false }
+        guard window.contains(point), point.y <= window.minY + titlebarHeight else { return false }
         if isTitleElement && role == "AXStaticText" { return true }
         // A toolbar itself is blank draggable chrome; its buttons/text fields
         // have their own roles and are excluded. No generic group/tab fallback.

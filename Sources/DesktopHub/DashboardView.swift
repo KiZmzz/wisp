@@ -1001,6 +1001,13 @@ private struct SettingsOverview: View {
                 }
             }
 
+            // Software Update Card (integrated into Overview to avoid sidebar bloat)
+            SoftwareUpdateSettingsCard(
+                service: coordinator.updater,
+                state: state,
+                openUpdateWindow: { coordinator.showUpdateWindow(activate: true) }
+            )
+
             // Setup Assistant Re-run Entry
             SettingsSection(
                 state.text("配置引导", "Setup Assistant")

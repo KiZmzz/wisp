@@ -290,6 +290,34 @@ struct SettingsToggle: View {
     }
 }
 
+/// Keep tracking local so a drag does not reconfigure all services on every tick.
+struct SettingsSliderEdit<Content: View>: View {
+    @Binding var value: Double
+    @ViewBuilder let content: (Binding<Double>, @escaping (Bool) -> Void) -> Content
+    @State private var dragValue: Double?
+
+    private var sliderValue: Binding<Double> {
+        return Binding(get: { dragValue ?? value }, set: { next in
+            // Keyboard and accessibility adjustments may arrive without a drag.
+            if dragValue != nil { dragValue = next } else { value = next }
+        })
+    }
+
+    private func editingChanged(_ editing: Bool) {
+        if editing {
+            if dragValue == nil { dragValue = value }
+        } else if let final = dragValue {
+            dragValue = nil
+            if final != value { value = final }
+        }
+    }
+
+    var body: some View {
+        content(sliderValue, editingChanged)
+            .onDisappear { editingChanged(false) }
+    }
+}
+
 struct SettingsSlider: View {
     let title: String
     @Binding var value: Double
@@ -306,17 +334,19 @@ struct SettingsSlider: View {
 
     var body: some View {
         SettingsRow(title, detail: detail) {
-            HStack(spacing: 10) {
-                Group {
-                    if let step { Slider(value: $value, in: range, step: step) } else { Slider(value: $value, in: range) }
+            SettingsSliderEdit(value: $value) { sliderValue, editingChanged in
+                HStack(spacing: 10) {
+                    Group {
+                        if let step { Slider(value: sliderValue, in: range, step: step, onEditingChanged: editingChanged) } else { Slider(value: sliderValue, in: range, onEditingChanged: editingChanged) }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: SettingsStyle.sliderWidth)
+                    .accessibilityLabel(title)
+                    Text(format(sliderValue.wrappedValue))
+                        .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
+                        .frame(minWidth: 48, alignment: .trailing)
                 }
-                .labelsHidden()
-                .controlSize(.small)
-                .frame(width: SettingsStyle.sliderWidth)
-                .accessibilityLabel(title)
-                Text(format(value))
-                    .font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
-                    .frame(minWidth: 48, alignment: .trailing)
             }
         }
     }

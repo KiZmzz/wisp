@@ -103,6 +103,79 @@ final class HubCoordinator: ObservableObject {
         return service
     }
     var hasCreatedArchiveService: Bool { _archives != nil }
+
+    private var _updater: UpdateService?
+    private let updateWindow = UpdateWindowController()
+    /// Fault-isolated, lazily created online updater. When the update channel is closed
+    /// (development preview) or automatic checking is disabled, launching Wisp never
+    /// instantiates Sparkle or performs any network activity.
+    var updater: UpdateService {
+        if let existing = _updater { return existing }
+        let service = UpdateService(state: state)
+        service.activeInstallBlockers = { [weak self] in
+            self?.activeUpdateInstallBlockers() ?? []
+        }
+        service.presentUpdateWindow = { [weak self] activate in
+            self?.showUpdateWindow(activate: activate)
+        }
+        _updater = service
+        return service
+    }
+    var hasCreatedUpdater: Bool { _updater != nil }
+
+    func showUpdateWindow(activate: Bool = true) {
+        updateWindow.show(service: updater, state: state, activate: activate)
+    }
+
+    func checkForUpdatesFromMenu() {
+        guard !isFirstRunOnboardingActive else {
+            presentOnboardingWindow()
+            return
+        }
+        updater.checkForUpdatesManually(presentWindow: true)
+    }
+
+    /// Reports all active Wisp operations that must prevent an immediate update restart
+    /// without lazily instantiating any disabled or unused service.
+    func activeUpdateInstallBlockers() -> [UpdateInstallBlocker] {
+        var blockers: [UpdateInstallBlocker] = []
+        if state.recording || state.recordingBusy {
+            blockers.append(.recording)
+        }
+        if activatedServices.contains(.capture) {
+            if capture.longCapture.isRunning {
+                blockers.append(.longCapture)
+            }
+            if capture.busy || !capture.visibleEditorWindows.isEmpty {
+                blockers.append(.captureEditing)
+            }
+            if !capture.ocrResultTitles.isEmpty {
+                blockers.append(.ocrOrTranslation)
+            }
+        }
+        if let existingArchives = _archives, existingArchives.busy {
+            blockers.append(.archiveOperation)
+        }
+        if activatedServices.contains(.files), files.busy {
+            blockers.append(.fileTransfer)
+        }
+        let workbenchActive = activatedServices.contains(.workbenches) && workbenches.state != .idle
+        let focusActive = activatedServices.contains(.focusMode) && focusMode.isEngaged
+        if workbenchActive || focusActive {
+            blockers.append(.workbenchOrFocus)
+        }
+        if onboardingSession != nil || state.onboardingPending || state.isCommittingOnboarding {
+            blockers.append(.onboarding)
+        }
+        if state.preferencesSaveError != nil || state.isCommittingOnboarding {
+            blockers.append(.savingPreferences)
+        }
+        return blockers
+    }
+
+    func installUpdaterForTesting(_ service: UpdateService) {
+        _updater = service
+    }
     lazy var mouse = MouseService()
     lazy var dock = DockController(coordinator: self)
     lazy var acceptance = AcceptanceRunner(coordinator: self)
@@ -347,6 +420,10 @@ final class HubCoordinator: ObservableObject {
         }.store(in: &subscriptions)
 
         syncOnDemandPermissionsAndBackgroundWork(for: state.preferences)
+        if state.preferences.autoCheckUpdates,
+           UpdateChannelConfiguration.resolve().isChannelOpen {
+            updater.startIfEligible()
+        }
     }
 
     private func wireFocusSubscriptionsIfNeeded() {
@@ -577,6 +654,16 @@ final class HubCoordinator: ObservableObject {
         configureCallCount += 1
         let previous = appliedPreferences
         appliedPreferences = p
+        // Wheel tuning does not change permissions, layout or service lifetimes.
+        if var prior = previous,
+           prior.scrollSpeed != p.scrollSpeed || prior.scrollDuration != p.scrollDuration {
+            prior.scrollSpeed = p.scrollSpeed
+            prior.scrollDuration = p.scrollDuration
+            if prior == p {
+                if activatedServices.contains(.mouse) { mouse.configure(p) }
+                return
+            }
+        }
         LiquidGlassAppearance.shared.update(preference: p.liquidGlassStyle, frost: p.dockGlassFrost)
 
         // System Dock visibility: only touch if actually hiding, or if restoring a previously hidden state.
@@ -1571,6 +1658,7 @@ final class HubCoordinator: ObservableObject {
             item(title + "    " + combo.display, #selector(menuAction(_:)), represented: action.rawValue)
         }
         menu.addItem(.separator()); item(state.text("快捷键…", "Shortcuts…"), #selector(menuShortcuts))
+        item(state.text("检查更新…", "Check for Updates…"), #selector(menuCheckForUpdates))
         item(state.text("重新运行配置引导…", "Run Setup Assistant…"), #selector(menuRunOnboarding))
         item(state.text("退出", "Quit"), #selector(menuQuit))
         statusItem?.menu = menu
@@ -1579,6 +1667,7 @@ final class HubCoordinator: ObservableObject {
     }
     @objc private func menuSettings() { DispatchQueue.main.async { [weak self] in self?.showMain() } }
     @objc private func menuShortcuts() { DispatchQueue.main.async { [weak self] in self?.showShortcuts() } }
+    @objc private func menuCheckForUpdates() { DispatchQueue.main.async { [weak self] in self?.checkForUpdatesFromMenu() } }
     @objc private func menuRunOnboarding() { DispatchQueue.main.async { [weak self] in self?.startRerunOnboarding() } }
     @objc private func menuFocusMode() { DispatchQueue.main.async { [weak self] in self?.focusMode.toggle() } }
     @objc private func menuRetryWorkbench() { DispatchQueue.main.async { [weak self] in self?.workbenches.retryRestore() } }
@@ -1619,6 +1708,7 @@ final class HubCoordinator: ObservableObject {
         quitTask = nil
         quitPreparationInFlight = false
         quitPrepared = false
+        _updater?.handleTerminationCancelledDuringInstall()
     }
 
     /// Normal quit. The workbench restore is the same asynchronous transaction as leaving;
@@ -1700,6 +1790,8 @@ final class HubCoordinator: ObservableObject {
         let quitStarted = CFAbsoluteTimeGetCurrent()
         PerfLog.markSync("app.quit.begin", "")
         stopped = true
+        _updater?.stop()
+        updateWindow.close()
         subscriptions.removeAll()
         state.preferencesChanged = nil
         windowBootstrapTask?.cancel()

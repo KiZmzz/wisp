@@ -82,6 +82,7 @@ final class CaptureOverlaySession: ObservableObject {
         set {
             if phase != .movingMark && phase != .resizingMark { objectWillChange.send() }
             marksStorage = newValue
+            annotationRevision &+= 1
         }
     }
     private var draftStorage: Mark?
@@ -110,7 +111,9 @@ final class CaptureOverlaySession: ObservableObject {
     /// "the drag was accepted" from "the drag landed somewhere else".
     private(set) var inputDowns = 0
     func noteInputDown() { inputDowns += 1 }
-    @Published var selectedMarkID: UUID?
+    @Published var selectedMarkID: UUID? {
+        didSet { if oldValue != selectedMarkID { annotationRevision &+= 1 } }
+    }
     @Published var editingMarkID: UUID?
     @Published private(set) var canUndo = false
     @Published private(set) var canRedo = false
@@ -318,36 +321,9 @@ final class CaptureOverlaySession: ObservableObject {
     }
     func text(for mark: Mark) -> String { mark.text }
 
-    /// Changes when the annotation bitmap must be redrawn. Selection geometry and
-    /// the pointer are not included: those move on their own layers, and hashing
-    /// them here forced a full-screen raster on every drag event.
-    var annotationRevision: Int {
-        var hasher = Hasher()
-        hasher.combine(selectedMarkID)
-        hasher.combine(marks.count)
-        for mark in marks {
-            hasher.combine(mark.id)
-            hasher.combine(mark.tool.rawValue)
-            hasher.combine(mark.start.x)
-            hasher.combine(mark.start.y)
-            hasher.combine(mark.end.x)
-            hasher.combine(mark.end.y)
-            hasher.combine(mark.points.count)
-            hasher.combine(mark.text)
-            hasher.combine(mark.width)
-            hasher.combine(mark.fontSize)
-            hasher.combine(mark.mosaicEffect.rawValue)
-            hasher.combine(mark.mosaicStrength.rawValue)
-            hasher.combine(mark.mosaicStyle.rawValue)
-            hasher.combine(mark.fill.rawValue)
-            if let srgb = mark.color.usingColorSpace(.sRGB) {
-                hasher.combine(Int(srgb.redComponent * 255))
-                hasher.combine(Int(srgb.greenComponent * 255))
-                hasher.combine(Int(srgb.blueComponent * 255))
-            }
-        }
-        return hasher.finalize()
-    }
+    /// Only mark writes and changes in selection affect the annotation bitmap.
+    /// Tool switches must not hash every stroke or convert every mark's color.
+    private(set) var annotationRevision = 0
 }
 
 /// Decides when a pooled per-display canvas has to redraw. A display that is
@@ -1300,7 +1276,6 @@ struct CaptureOverlayView: View {
     let controller: CaptureOverlayController
     @ObservedObject var session: CaptureOverlaySession
     let index: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var toolbarSize: CGSize { CaptureOverlayMetrics.toolbar }
     private var propertySize: CGSize { CaptureOverlayMetrics.property }
     private var size: CGSize { session.screens[index].size }
@@ -1320,11 +1295,7 @@ struct CaptureOverlayView: View {
         .frame(width: size.width, height: size.height)
     }
 
-    /// Animations are scoped to this container. Attaching them to the root (as
-    /// the first version did) made SwiftUI animate the layer-backed canvas too,
-    /// which forced a full-resolution snapshot of the frozen screen on every
-    /// selection change and on the first present.
-    ///
+    /// Update the active button and its inspector in the same transaction.
     /// Keeping `CaptureToolbar` mounted inside the pooled panel (parked off-screen
     /// and non-interactive while hidden) eliminates the ~55 ms cold SwiftUI + Liquid
     /// Glass construction stall right after the user finishes dragging a selection.
@@ -1340,11 +1311,10 @@ struct CaptureOverlayView: View {
             if showsProperties {
                 CapturePropertyPanel(session: session)
                     .offset(x: layout.panel.minX, y: size.height - layout.panel.maxY)
-                    .transition(.opacity)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: showsProperties)
+        .transaction { $0.animation = nil }
     }
 
     /// One geometry result drives both strips: the property page cannot drift
@@ -1397,7 +1367,8 @@ struct CaptureToolbar: View {
             ForEach(tools) { tool in
                 CaptureToolButton(symbol: tool.symbol, text: tool == .text ? "A" : nil,
                                   active: session.displayedTool == tool, enabled: true,
-                                  title: name(tool), identifier: "capture.tool.\(tool.rawValue)") { session.chooseTool(tool) }
+                                  title: name(tool), identifier: "capture.tool.\(tool.rawValue)",
+                                  activatesOnPress: true) { session.chooseTool(tool) }
             }
             divider
             CaptureToolButton(symbol: "arrow.uturn.backward", active: false, enabled: session.canUndo,
@@ -1482,7 +1453,7 @@ struct CapturePropertyPanel: View {
     @ObservedObject var session: CaptureOverlaySession
 
     var body: some View {
-        CapturePropertyContent(session: session)
+        CapturePropertyContent(session: session, floating: true)
             .padding(.horizontal, 11).padding(.vertical, 6)
             .frame(height: 40)
             .fixedSize(horizontal: true, vertical: false)
@@ -1498,10 +1469,84 @@ struct CapturePropertyPanel: View {
     }
 }
 
+/// Keep the floating inspector's native controls lightweight. The editor window
+/// uses its existing SwiftUI controls and focus chain.
+private struct OverlayTagNote: NSViewRepresentable {
+    let session: CaptureOverlaySession
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        let session: CaptureOverlaySession
+        init(_ session: CaptureOverlaySession) { self.session = session }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField,
+                  (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+            if session.text != field.stringValue { session.text = field.stringValue }
+        }
+        func controlTextDidEndEditing(_ notification: Notification) {
+            controlTextDidChange(notification)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(session) }
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(string: session.text)
+        field.delegate = context.coordinator
+        field.bezelStyle = .roundedBezel
+        field.font = .systemFont(ofSize: 11)
+        field.usesSingleLineMode = true
+        field.setAccessibilityIdentifier("capture.property.note")
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        field.placeholderString = session.state.text("备注", "Note")
+        if field.currentEditor() == nil, field.stringValue != session.text { field.stringValue = session.text }
+    }
+}
+
+private struct OverlayFontPicker: NSViewRepresentable {
+    let session: CaptureOverlaySession
+
+    final class Coordinator: NSObject {
+        let session: CaptureOverlaySession
+        init(_ session: CaptureOverlaySession) { self.session = session }
+        @MainActor @objc func choose(_ sender: NSPopUpButton) {
+            let index = sender.indexOfSelectedItem
+            guard AnnotationFonts.names.indices.contains(index) else { return }
+            session.setFontName(AnnotationFonts.names[index])
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(session) }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.isBordered = false
+        button.font = .systemFont(ofSize: 11)
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.choose(_:))
+        button.setAccessibilityIdentifier("capture.property.font")
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        let titles = AnnotationFonts.names.map { AnnotationFonts.label($0, english: session.state.english) }
+        if button.itemTitles != titles {
+            button.removeAllItems()
+            button.addItems(withTitles: titles)
+        }
+        let index = AnnotationFonts.names.firstIndex(of: session.selectedFontName) ?? 0
+        if button.indexOfSelectedItem != index { button.selectItem(at: index) }
+    }
+}
+
 /// Shared property controls used by both the floating capture overlay panel
 /// and the standalone editor window's native inspector bar.
 struct CapturePropertyContent: View {
     @ObservedObject var session: CaptureOverlaySession
+    var floating = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var tool: AnnotationTool? { session.propertyTool }
 
@@ -1528,7 +1573,13 @@ struct CapturePropertyContent: View {
                         strokeWidth
                     }
                 } else if tool == .text || tool == .tag {
-                    fontFamily
+                    if floating {
+                        OverlayFontPicker(session: session)
+                            .frame(width: 92, height: 26)
+                            .hoverTip(session.state.text("字体", "Font"))
+                    } else {
+                        fontFamily
+                    }
                     panelDivider
                     fontSizes
                 } else if tool.hasStroke {
@@ -1539,8 +1590,15 @@ struct CapturePropertyContent: View {
                     colors
                 }
                 if tool == .tag, session.selectedMark == nil {
-                    TextField(session.state.text("备注", "Note"), text: $session.text)
-                        .textFieldStyle(.roundedBorder).font(.system(size: 11)).frame(width: 116, height: 24)
+                    Group {
+                        if floating {
+                            OverlayTagNote(session: session)
+                        } else {
+                            TextField(session.state.text("备注", "Note"), text: $session.text)
+                                .textFieldStyle(.roundedBorder).font(.system(size: 11))
+                        }
+                    }
+                        .frame(width: 116, height: 24)
                         .hoverTip(session.state.text("标签备注", "Label note"))
                         .accessibilityIdentifier("capture.property.note")
                 }
@@ -1843,6 +1901,41 @@ private struct PropertyButton<Label: View>: View {
     }
 }
 
+/// Select drawing modes on mouse-down. Ordinary commands (save, finish, undo)
+/// retain release-to-confirm. AppKit still handles keyboard and AX activation.
+private struct CaptureModeTarget: NSViewRepresentable {
+    let title: String
+    let identifier: String
+    let active: Bool
+    let activate: () -> Void
+
+    final class PressButton: NSButton {
+        var activate: (() -> Void)?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            guard isEnabled else { return }
+            trigger()
+        }
+        @objc func trigger() { activate?() }
+    }
+
+    func makeNSView(context: Context) -> PressButton {
+        let button = PressButton(frame: .zero)
+        button.isBordered = false
+        button.title = ""
+        button.target = button
+        button.action = #selector(PressButton.trigger)
+        return button
+    }
+
+    func updateNSView(_ button: PressButton, context: Context) {
+        button.activate = activate
+        button.setAccessibilityLabel(title)
+        button.setAccessibilityIdentifier(identifier)
+        button.setAccessibilitySelected(active)
+    }
+}
+
 struct CaptureToolButton: View {
     let symbol: String
     var text: String? = nil
@@ -1853,21 +1946,29 @@ struct CaptureToolButton: View {
     var shortcut: String? = nil
     let identifier: String
     var compact: Bool = false
+    var activatesOnPress = false
     let action: () -> Void
     @State private var hovered = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: compact ? 7 : 10, style: .continuous)
-        Button(action: action) {
-            Group {
-                if let text {
-                    Text(text).font(.system(size: compact ? 14.5 : 17.5, weight: .semibold, design: .rounded))
-                } else {
-                    Image(systemName: symbol).font(.system(size: compact ? 13.5 : 16.5, weight: .medium))
+        let icon = Group {
+            if let text {
+                Text(text).font(.system(size: compact ? 14.5 : 17.5, weight: .semibold, design: .rounded))
+            } else {
+                Image(systemName: symbol).font(.system(size: compact ? 13.5 : 16.5, weight: .medium))
+            }
+        }.frame(width: compact ? 28 : 37, height: compact ? 26 : 36)
+        Group {
+            if activatesOnPress {
+                icon.accessibilityHidden(true).overlay {
+                    CaptureModeTarget(title: title, identifier: identifier, active: active, activate: action)
+                        .frame(width: 37, height: 36)
                 }
-            }.frame(width: compact ? 28 : 37, height: compact ? 26 : 36)
+            } else {
+                Button(action: action) { icon }.buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
         .disabled(!enabled)
         .foregroundStyle(enabled ? (tint ?? (active ? Color(nsColor: AnnotationPalette.accent) : Color.primary)) : Color.secondary.opacity(0.32))
         .background(active ? Color(nsColor: AnnotationPalette.accent).opacity(0.16) : (hovered && enabled ? Color.primary.opacity(0.08) : .clear),

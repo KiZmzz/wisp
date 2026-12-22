@@ -2,14 +2,22 @@
 <h1 align="center">Wisp</h1>
 <p align="center"><strong>Find the right window. Put it where you need it.</strong><br>
 Nine desktop tools for macOS, each with its own switch.</p>
-<p align="center">macOS 26+ · Apple Silicon · 0.1.0 developer preview</p>
-<p align="center"><a href="README.md">简体中文</a> · <a href="#nine-tools">Features</a> · <a href="#build-and-run">Build and run</a> · <a href="#permissions-and-data">Permissions and data</a></p>
+<p align="center">macOS 26+ · Apple Silicon · 0.1.0</p>
+<p align="center"><a href="README.md">简体中文</a> · <a href="#download">Download</a> · <a href="#nine-tools">Features</a> · <a href="#build-and-run">Build and run</a> · <a href="#permissions-and-data">Permissions and data</a></p>
 
 <p align="center">
   <img src="docs/assets/overview-en.png" width="850" alt="Wisp overview with quick actions and all nine modules enabled">
 </p>
 
 With five browser windows open, switching to the browser only gets you halfway there. Hold **Control + Option**, tap **Tab** to select the document you want, then release. Press **⌃⌥ ←** to move it to the left half of the screen and keep your notes on the right.
+
+## Download
+
+[Download Wisp 0.1.0 for Apple Silicon](https://github.com/KiZmzz/wisp/releases/download/v0.1.0/Wisp-0.1.0.dmg) · [Release notes and SHA-256 checksum](https://github.com/KiZmzz/wisp/releases/tag/v0.1.0)
+
+Requires macOS 26 or later. Open the disk image, drag Wisp to Applications, eject the image, and open Wisp.
+
+**This build uses an Apple Development signature and has not been notarized by Apple.** macOS may block the app or its Finder extension on another Mac. If that happens, see the local build instructions below. In-app updates are disabled for this release. Download new versions from [GitHub Releases](https://github.com/KiZmzz/wisp/releases).
 
 ## Nine tools
 
@@ -128,7 +136,7 @@ Screenshot history is stored locally by default. Turn it off before capturing se
 
 A short measurement of a pre-rename Release build on a 16 GB Mac mini recorded a **135 MB physical footprint** with the Dock and Settings visible and capture closed. The peak since launch was **150 MB**. Six CPU readings ranged from **0.0% to 4.2%**. A separate dual-display capture run used a different build and cannot establish a memory saving. See the [measurements and methodology in Chinese](docs/Performance.md).
 
-This source preview has not been signed for distribution or notarized. Setup permission changes and restart, quitting and reopening from the app menu, full-screen Spaces, mixed display scales, long recordings and Finder integration still need hands-on testing. Please include your macOS version, hardware, steps and outcome in bug reports. Remove personal paths and window titles before sharing diagnostics.
+Setup permission changes and restart, quitting and reopening from the app menu, full-screen Spaces, mixed display scales, long recordings and Finder integration still need hands-on testing. Please include your macOS version, hardware, steps and outcome in bug reports. Remove personal paths and window titles before sharing diagnostics.
 
 ---
 

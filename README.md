@@ -7,9 +7,9 @@
 <p align="center"><strong>启动应用、切换窗口、截图取字，一组快捷键就够了。</strong><br>
 为 Mac 设计的九个桌面工具，按需开启。</p>
 
-<p align="center">macOS 26+　·　Apple Silicon　·　0.1.0 开发预览</p>
+<p align="center">macOS 26+　·　Apple Silicon　·　0.1.0</p>
 <p align="center">
-  <a href="#九大功能">九大功能</a>　·　<a href="#从源码运行">从源码运行</a>　·　
+  <a href="#下载安装">下载安装</a>　·　<a href="#九大功能">九大功能</a>　·　<a href="#从源码运行">从源码运行</a>　·　
   <a href="docs/Guide.md">使用指南</a>　·　
   <a href="docs/Performance.md">资源占用</a>　·　
   <a href="README.en.md">English</a>
@@ -23,6 +23,14 @@
 </p>
 
 浏览器开了五个窗口，你只想回到刚才那份文档。按住 <kbd>⌃</kbd> <kbd>⌥</kbd>，轻按 <kbd>Tab</kbd> 选中它，松手切换。再按 **⌃⌥ ←** 把文档放到左边，右边留给笔记。需要引用一段图片里的文字？按 **⌃⌥ 4** 框选，点文字识别。
+
+## 下载安装
+
+[下载 Wisp 0.1.0（DMG）](https://github.com/KiZmzz/wisp/releases/download/v0.1.0/Wisp-0.1.0.dmg) · [版本说明与 SHA-256 校验值](https://github.com/KiZmzz/wisp/releases/tag/v0.1.0)
+
+适用于搭载 Apple 芯片、运行 macOS 26 或更高版本的 Mac。打开磁盘映像，将 Wisp 拖到「应用程序」，推出磁盘映像后再启动。
+
+**此版本使用 Apple Development 开发签名，未经 Apple 公证。** 在其他 Mac 上，系统可能阻止打开应用或加载访达扩展。遇到拦截时，可按下方说明从源码构建。应用内自动更新尚未开放，请从 [GitHub Releases](https://github.com/KiZmzz/wisp/releases) 手动下载新版本。
 
 ## 九大功能
 
@@ -156,7 +164,7 @@ open build/Wisp.app
 
 在一台 16 GB Mac mini 上，应用栏和设置概览打开、截图关闭时，旧名 DesktopHub 的一次 Release 采样记录到 **135 MB 物理占用**，进程启动以来峰值 **150 MB**。6 次 CPU 读数为 **0.0%–4.2%**。这是一次短时记录。另一次双屏截图测试使用不同构建，不能用来推算节省量。[查看原始读数、测量条件与复测步骤](docs/Performance.md)。
 
-当前提供开发预览源码，尚未完成正式分发签名与公证。首次配置后的真实系统授权与重启、从应用菜单退出并重新打开、跨桌面和全屏切换、混合缩放多屏、长时间录制及 Finder 扩展仍需实机验证。遇到问题时，请在 Issues 中附上系统版本、芯片、具体操作和实际结果，先遮住截图中的个人信息。
+首次配置后的真实系统授权与重启、从应用菜单退出并重新打开、跨桌面和全屏切换、混合缩放多屏、长时间录制及 Finder 扩展仍需实机验证。遇到问题时，请在 Issues 中附上系统版本、芯片、具体操作和实际结果，先遮住截图中的个人信息。
 
 ---
 

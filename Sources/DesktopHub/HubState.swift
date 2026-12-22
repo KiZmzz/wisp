@@ -246,6 +246,9 @@ final class HubState: ObservableObject {
     private var persistedRerunDraftVersion: UInt64 = 0
     private var latestPreferencesVersion: UInt64 = 0
     private var persistedPreferencesVersion: UInt64 = 0
+    private var immediatePersistInFlight = 0
+    private var hadPreExistingUnsavedEditsBeforeImmediatePersist = false
+    private var concurrentEditDuringImmediatePersist = false
     private let draftGate = DraftPersistenceGate()
     private let rerunDraftGate = DraftPersistenceGate()
     private let preferencesGate = DraftPersistenceGate()
@@ -439,6 +442,9 @@ final class HubState: ObservableObject {
             pendingSave = nil
             return
         }
+        if immediatePersistInFlight > 0 {
+            concurrentEditDuringImmediatePersist = true
+        }
         schedulePreferencesSave(value)
     }
 
@@ -479,6 +485,327 @@ final class HubState: ObservableObject {
             }
         }
         pendingSave = work; persistence.asyncAfter(deadline: .now() + .milliseconds(180), execute: work)
+    }
+
+    /// Atomically applies `body` to `preferences` in memory and immediately persists the latest
+    /// snapshot on the background `persistence` serial queue (bypassing the 180ms interactive
+    /// debounce without ever blocking the main thread).
+    ///
+    /// Concurrency & durability guarantees (Round 3 P1-1):
+    /// - Refuses writes while `preferencesLoadFailed`, `onboardingBlocksPersistence`, or an
+    ///   onboarding commit (`inFlightCommit`) is active.
+    /// - Coordinates via `preferencesGate` on the single serial `persistence` queue so older
+    ///   snapshots can never overwrite concurrent user edits (`language`, `dockIconSize`, etc.).
+    /// - If a concurrent edit supersedes this queued write before disk I/O starts, re-captures
+    ///   the merged latest snapshot and persists it immediately so both mutations land on disk.
+    /// - Bounded asynchronously by `timeout`; failure or timeout leaves `preferencesDirty = true`
+    ///   and never blocks the main thread or pops up a modal alert.
+    func persistPreferencesImmediately(
+        timeout: TimeInterval = 5.0,
+        silentOnFailure: Bool = false,
+        _ body: (inout HubPreferences) -> Void
+    ) async -> FlushOutcome {
+        guard !preferencesLoadFailed else {
+            return .failed("Preferences are read-only because existing preferences.json could not be loaded.")
+        }
+        guard !onboardingBlocksPersistence else {
+            return .failed("Onboarding is in progress.")
+        }
+        guard inFlightCommit == nil else {
+            return .superseded
+        }
+
+        hadPreExistingUnsavedEditsBeforeImmediatePersist = preferencesDirty || pendingSave != nil
+        concurrentEditDuringImmediatePersist = false
+        immediatePersistInFlight += 1
+        defer { immediatePersistInFlight = max(0, immediatePersistInFlight - 1) }
+
+        var updated = preferences
+        body(&updated)
+        updated.onboardingCompleted = true
+        if updated != preferences {
+            preferences = updated
+            preferencesChanged?(updated)
+        }
+
+        let deadline = Date().addingTimeInterval(max(0.01, timeout))
+        let maxAttempts = 4
+        for _ in 0..<maxAttempts {
+            guard !preferencesLoadFailed else {
+                return .failed("Preferences became read-only during persistence.")
+            }
+            guard !onboardingBlocksPersistence, inFlightCommit == nil else {
+                return .superseded
+            }
+            let remaining = deadline.timeIntervalSinceNow
+            if remaining <= 0 {
+                preferencesDirty = true
+                return .timedOut
+            }
+            let outcome = await persistLatestPreferencesOnce(
+                snapshot: preferences,
+                timeout: remaining,
+                silentOnFailure: silentOnFailure
+            )
+            switch outcome {
+            case .saved, .failed, .timedOut, .notNeeded:
+                return outcome
+            case .superseded:
+                // A concurrent `update()` bumped `preferencesGate` before our queued write ran.
+                // Loop and persist the merged `self.preferences` (which includes both edits).
+                continue
+            }
+        }
+        return .timedOut
+    }
+
+    /// Reverts an unpersisted automatic update check timestamp in memory when immediate
+    /// persistence failed or timed out, WITHOUT discarding any concurrent user edits.
+    ///
+    /// Round 3 Supplement (P1-1):
+    /// - When `mayHaveLateInFlightWrite == true` (persistence timed out while an underlying
+    ///   disk write may still complete later on the serial `persistence` queue):
+    ///   1. Cancels any pending debounced save that may have captured the stale timestamp.
+    ///   2. Advances `preferencesGate.nextVersion()` and marks `preferencesDirty = true` so
+    ///      the timed-out writer's late completion can NEVER match `latestPreferencesVersion`
+    ///      or clear `preferencesDirty`, and `flushPreferences()` can NEVER return `.notNeeded`.
+    ///   3. When the late writer finishes on the serial queue, its `@MainActor` completion
+    ///      immediately triggers `scheduleImmediateCompensationSave()` using the live merged
+    ///      `preferences` (preserving every concurrent user edit and any newer valid check).
+    /// - When `mayHaveLateInFlightWrite == false` (write failed cleanly before touching disk):
+    ///   preserves `preferencesDirty` & schedules a debounced save if any user edits were
+    ///   pending; otherwise restores clean state so a silent background check disk error does
+    ///   not trigger spurious quit warnings.
+    func revertUnpersistedAutoUpdateAttempt(
+        expected: Date,
+        restoreTo previous: Date?,
+        mayHaveLateInFlightWrite: Bool = false
+    ) {
+        guard !preferencesLoadFailed else { return }
+        let didMutateMemory: Bool
+        if preferences.lastAutoUpdateAttemptAt == expected {
+            var restored = preferences
+            restored.lastAutoUpdateAttemptAt = previous
+            preferences = restored
+            didMutateMemory = true
+        } else {
+            didMutateMemory = false
+        }
+
+        let hasOtherUnsavedUserEdits = hadPreExistingUnsavedEditsBeforeImmediatePersist
+            || concurrentEditDuringImmediatePersist
+            || pendingSave != nil
+
+        if mayHaveLateInFlightWrite {
+            // Advance version and cancel any debounced snapshot that captured `expected` so
+            // neither the late timed-out writer nor an older debounced write can clear dirty
+            // or leave stale `expected` on disk.
+            if didMutateMemory || hasOtherUnsavedUserEdits {
+                pendingSave?.cancel()
+                pendingSave = nil
+                let token = preferencesGate.nextVersion()
+                latestPreferencesVersion = token.version
+                preferencesDirty = true
+            }
+        } else if hasOtherUnsavedUserEdits {
+            // Write failed without touching disk, but user had concurrent/prior edits:
+            // re-schedule normal debounced persistence with the reverted timestamp + user edits.
+            if inFlightCommit == nil && !onboardingBlocksPersistence {
+                schedulePreferencesSave(preferences)
+            }
+        } else if didMutateMemory {
+            // Disk was untouched and memory matches disk again.
+            preferencesDirty = false
+            preferencesSaveError = nil
+        }
+    }
+
+    /// Reconciles `preferences.json` asynchronously on the serial `persistence` queue after
+    /// a timed-out immediate write eventually finishes on disk with a stale snapshot.
+    /// Runs at most once per late completion (zero polling, zero infinite retry loop) and
+    /// always captures the latest live `preferences` & `preferencesWriter`.
+    private func scheduleImmediateCompensationSave() {
+        guard !preferencesLoadFailed,
+              !onboardingBlocksPersistence,
+              inFlightCommit == nil,
+              immediatePersistInFlight == 0,
+              preferencesDirty else {
+            return
+        }
+        let snapshot = preferences
+        let token = preferencesGate.nextVersion()
+        latestPreferencesVersion = token.version
+        preferencesDirty = true
+        pendingSave?.cancel()
+        pendingSave = nil
+
+        let target = directory.appendingPathComponent("preferences.json")
+        let writer = preferencesWriter
+        let gate = preferencesGate
+
+        persistence.async { [weak self] in
+            let outcome: FlushOutcome
+            if !gate.isCurrent(generation: token.generation, version: token.version) {
+                outcome = .superseded
+            } else {
+                do {
+                    let data = try JSONEncoder().encode(snapshot)
+                    if let writer {
+                        try writer(data, target)
+                    } else {
+                        try FileManager.default.createDirectory(
+                            at: target.deletingLastPathComponent(),
+                            withIntermediateDirectories: true
+                        )
+                        try data.write(to: target, options: .atomic)
+                    }
+                    outcome = .saved
+                } catch {
+                    outcome = .failed(error.localizedDescription)
+                }
+            }
+
+            Task { @MainActor [weak self] in
+                guard let self, gate.isGenerationCurrent(token.generation) else { return }
+                switch outcome {
+                case .saved:
+                    if token.version > self.persistedPreferencesVersion {
+                        self.persistedPreferencesVersion = token.version
+                    }
+                    if self.persistedPreferencesVersion == self.latestPreferencesVersion {
+                        self.preferencesDirty = false
+                        self.preferencesSaveError = nil
+                    }
+                case .failed(let msg):
+                    if token.version >= self.persistedPreferencesVersion {
+                        self.preferencesDirty = true
+                        self.preferencesSaveError = msg
+                    }
+                case .superseded, .notNeeded, .timedOut:
+                    break
+                }
+            }
+        }
+    }
+
+    private func persistLatestPreferencesOnce(
+        snapshot: HubPreferences,
+        timeout: TimeInterval,
+        silentOnFailure: Bool
+    ) async -> FlushOutcome {
+        let token = preferencesGate.nextVersion()
+        latestPreferencesVersion = token.version
+        preferencesDirty = true
+        pendingSave?.cancel()
+        pendingSave = nil
+
+        let target = directory.appendingPathComponent("preferences.json")
+        let writer = preferencesWriter
+        let gate = preferencesGate
+
+        return await withCheckedContinuation { continuation in
+            var resumed = false
+            var didTimeOut = false
+            var timeoutTask: Task<Void, Never>?
+
+            let finish: @MainActor (FlushOutcome) -> Void = { outcome in
+                guard !resumed else { return }
+                resumed = true
+                timeoutTask?.cancel()
+                timeoutTask = nil
+                continuation.resume(returning: outcome)
+            }
+
+            timeoutTask = Task { @MainActor [weak self] in
+                let ns = UInt64(max(0.005, timeout) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: ns)
+                guard !Task.isCancelled else { return }
+                didTimeOut = true
+                if let self, gate.isGenerationCurrent(token.generation) {
+                    self.preferencesDirty = true
+                    self.preferencesSaveError = self.text("保存偏好设置超时，请重试。", "Saving preferences timed out. Please retry.")
+                }
+                finish(.timedOut)
+            }
+
+            persistence.async { [weak self] in
+                let outcome: FlushOutcome
+                var caughtError: Error?
+                if !gate.isCurrent(generation: token.generation, version: token.version) {
+                    outcome = .superseded
+                } else {
+                    do {
+                        let data = try JSONEncoder().encode(snapshot)
+                        if let writer {
+                            try writer(data, target)
+                        } else {
+                            try FileManager.default.createDirectory(
+                                at: target.deletingLastPathComponent(),
+                                withIntermediateDirectories: true
+                            )
+                            try data.write(to: target, options: .atomic)
+                        }
+                        outcome = .saved
+                    } catch {
+                        caughtError = error
+                        outcome = .failed(error.localizedDescription)
+                    }
+                }
+
+                Task { @MainActor [weak self] in
+                    if let self, gate.isGenerationCurrent(token.generation) {
+                        if didTimeOut {
+                            // This write already timed out and its caller aborted/reverted.
+                            // NEVER clear `preferencesDirty` on a late completion!
+                            // If the stale snapshot actually landed on disk (`.saved`), or if
+                            // concurrent user edits are still dirty, immediately reconcile disk
+                            // with the current merged `preferences` on the serial queue.
+                            switch outcome {
+                            case .saved:
+                                if self.preferencesDirty {
+                                    self.scheduleImmediateCompensationSave()
+                                }
+                            case .failed(let msg):
+                                if self.preferencesDirty {
+                                    self.preferencesSaveError = msg
+                                    if self.hadPreExistingUnsavedEditsBeforeImmediatePersist || self.concurrentEditDuringImmediatePersist {
+                                        self.scheduleImmediateCompensationSave()
+                                    }
+                                }
+                            case .superseded:
+                                if self.preferencesDirty && self.pendingSave == nil {
+                                    self.scheduleImmediateCompensationSave()
+                                }
+                            case .notNeeded, .timedOut:
+                                break
+                            }
+                        } else {
+                            switch outcome {
+                            case .saved:
+                                if token.version > self.persistedPreferencesVersion {
+                                    self.persistedPreferencesVersion = token.version
+                                }
+                                if self.persistedPreferencesVersion == self.latestPreferencesVersion {
+                                    self.preferencesDirty = false
+                                    self.preferencesSaveError = nil
+                                }
+                            case .failed(let msg):
+                                if token.version >= self.persistedPreferencesVersion {
+                                    self.preferencesDirty = true
+                                    self.preferencesSaveError = msg
+                                    if !silentOnFailure, let caughtError {
+                                        self.report(caughtError)
+                                    }
+                                }
+                            case .superseded, .notNeeded, .timedOut:
+                                break
+                            }
+                        }
+                    }
+                    finish(outcome)
+                }
+            }
+        }
     }
 
     /// Schedules an asynchronous, version-guarded save of the first-run onboarding draft to

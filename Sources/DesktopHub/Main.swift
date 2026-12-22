@@ -21,6 +21,8 @@ final class HubAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     let coordinator: HubCoordinator
+    private(set) var aboutMenuItem: NSMenuItem?
+    private(set) var checkForUpdatesMenuItem: NSMenuItem?
     private(set) var quitMenuItem: NSMenuItem?
     /// Test-only seam defaulting to real `NSAlert.runModal()`.
     var runQuitAlert: ((QuitAlertKind) -> NSApplication.ModalResponse)?
@@ -32,7 +34,19 @@ final class HubAppDelegate: NSObject, NSApplicationDelegate {
 
     func buildAppMenu() -> NSMenu {
         let menu = NSMenu()
-        let appItem = NSMenuItem(); let appMenu = NSMenu()
+        let appItem = NSMenuItem(); let appMenu = NSMenu(title: "Wisp")
+        let about = NSMenuItem(title: coordinator.state.text("关于 Wisp", "About Wisp"), action: #selector(showAboutPanel), keyEquivalent: "")
+        about.target = self
+        aboutMenuItem = about
+        appMenu.addItem(about)
+
+        let checkUpdates = NSMenuItem(title: coordinator.state.text("检查更新…", "Check for Updates…"), action: #selector(checkForUpdatesFromMenu), keyEquivalent: "")
+        checkUpdates.target = self
+        checkForUpdatesMenuItem = checkUpdates
+        appMenu.addItem(checkUpdates)
+
+        appMenu.addItem(.separator())
+
         let settings = NSMenuItem(title: coordinator.state.text("设置…", "Settings…"), action: #selector(dockSettings), keyEquivalent: ",")
         settings.target = self; appMenu.addItem(settings)
         let permissions = NSMenuItem(title: coordinator.state.text("权限中心…", "Permissions…"), action: #selector(dockPermissions), keyEquivalent: "")
@@ -40,7 +54,7 @@ final class HubAppDelegate: NSObject, NSApplicationDelegate {
         let onboarding = NSMenuItem(title: coordinator.state.text("重新运行配置引导…", "Run Setup Assistant…"), action: #selector(dockOnboarding), keyEquivalent: "")
         onboarding.target = self; appMenu.addItem(onboarding)
         appMenu.addItem(.separator())
-        let quit = NSMenuItem(title: "退出 / Quit", action: #selector(quitFromMenu), keyEquivalent: "q")
+        let quit = NSMenuItem(title: coordinator.state.text("退出 Wisp", "Quit Wisp"), action: #selector(quitFromMenu), keyEquivalent: "q")
         quit.target = self
         quitMenuItem = quit
         appMenu.addItem(quit); appItem.submenu = appMenu; menu.addItem(appItem)
@@ -73,6 +87,8 @@ final class HubAppDelegate: NSObject, NSApplicationDelegate {
         }
         return menu
     }
+    @objc private func showAboutPanel() { NSApp.orderFrontStandardAboutPanel(nil) }
+    @objc func checkForUpdatesFromMenu() { coordinator.checkForUpdatesFromMenu() }
     @objc private func dockLauncher() { coordinator.showLauncher() }
     @objc private func dockSettings() { coordinator.showMain() }
     @objc private func dockPermissions() { coordinator.showPermissions() }

@@ -26,4 +26,10 @@
     <key>CFBundleURLName</key><string>Wisp files</string>
     <key>CFBundleURLSchemes</key><array><string>desktophub</string></array>
   </dict></array>
+  <key>SUFeedURL</key><string>https://github.com/KiZmzz/wisp/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string></string>
+  <key>SUEnableAutomaticChecks</key><false/>
+  <key>SUAllowsAutomaticUpdates</key><false/>
+  <key>WispUpdateChannelPublished</key><false/>
+  <key>WispManualDownloadURL</key><string>https://github.com/KiZmzz/wisp/releases/latest</string>
 </dict></plist>
